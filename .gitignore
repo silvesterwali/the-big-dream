@@ -1,0 +1,4 @@
+/target
+database.db
+test_database.db
+.env
