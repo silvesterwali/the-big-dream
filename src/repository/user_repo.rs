@@ -4,8 +4,20 @@ use async_trait::async_trait;
 
 #[async_trait]
 pub trait UserRepository: Send + Sync {
-    async fn find_all(&self) -> Result<Vec<UserResponse>, sqlx::Error>;
-    async fn create(&self, user: CreateUser) -> Result<User, sqlx::Error>;
+    async fn find_all(
+        &self,
+        page: i64,
+        per_page: i64,
+        search: Option<String>,
+    ) -> Result<Vec<UserResponse>, sqlx::Error>;
+    async fn count_all(
+        &self,
+        search: Option<String>,
+    ) -> Result<i64, sqlx::Error>;
+    async fn create(
+        &self,
+        user: CreateUser,
+    ) -> Result<UserResponse, sqlx::Error>;
     async fn find_by_id(
         &self,
         id: i32,
@@ -18,15 +30,51 @@ pub struct SqliteUserRepository {
 
 #[async_trait]
 impl UserRepository for SqliteUserRepository {
-    async fn find_all(&self) -> Result<Vec<UserResponse>, sqlx::Error> {
-        let users = sqlx::query_as::<_, User>("SELECT * FROM users")
-            .fetch_all(&self.pool)
-            .await?;
+    async fn find_all(
+        &self,
+        page: i64,
+        per_page: i64,
+        search: Option<String>,
+    ) -> Result<Vec<UserResponse>, sqlx::Error> {
+        let offset = (page - 1) * per_page;
+        let query = if let Some(search) = search {
+            sqlx::query_as::<_, User>("SELECT * FROM users WHERE username LIKE ? OR email LIKE ? LIMIT ? OFFSET ?")
+                .bind(format!("%{}%", search))
+                .bind(format!("%{}%", search))
+                .bind(per_page)
+                .bind(offset)
+        } else {
+            sqlx::query_as::<_, User>("SELECT * FROM users LIMIT ? OFFSET ?")
+                .bind(per_page)
+                .bind(offset)
+        };
+
+        let users = query.fetch_all(&self.pool).await?;
 
         Ok(users.into_iter().map(UserResponse::from).collect())
     }
 
-    async fn create(&self, user: CreateUser) -> Result<User, sqlx::Error> {
+    async fn count_all(
+        &self,
+        search: Option<String>,
+    ) -> Result<i64, sqlx::Error> {
+        let query = if let Some(search) = search {
+            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM users WHERE username LIKE ? OR email LIKE ?")
+                .bind(format!("%{}%", search))
+                .bind(format!("%{}%", search))
+        } else {
+            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM users")
+        };
+
+        let result = query.fetch_one(&self.pool).await?;
+
+        Ok(result.0)
+    }
+
+    async fn create(
+        &self,
+        user: CreateUser,
+    ) -> Result<UserResponse, sqlx::Error> {
         let hashed_password = password_hashing(&user.password);
 
         let result = sqlx::query_as::<_, User>(
@@ -39,7 +87,7 @@ impl UserRepository for SqliteUserRepository {
         .fetch_one(&self.pool)
         .await?;
 
-        Ok(result)
+        Ok(UserResponse::from(result))
     }
     async fn find_by_id(
         &self,

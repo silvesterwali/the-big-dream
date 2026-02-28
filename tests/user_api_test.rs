@@ -33,7 +33,6 @@ async fn it_can_create_user() {
         )
         .await
         .unwrap();
-
     // Assert
     assert_eq!(response.status(), StatusCode::CREATED);
 }
@@ -73,9 +72,9 @@ async fn it_can_get_all_users() {
     let json: Value = serde_json::from_slice(&body).unwrap();
 
     assert_eq!(response_status, StatusCode::OK);
-    assert!(json.is_array());
-    let users = json.as_array().unwrap();
-    for user in users {
+    assert!(json.is_object());
+    let users = json.as_object().unwrap();
+    for (_key, user) in users["data"].as_array().unwrap().iter().enumerate() {
         assert!(user.get("id").is_some());
         assert!(user.get("username").is_some());
         assert!(user.get("email").is_some());
@@ -83,6 +82,11 @@ async fn it_can_get_all_users() {
         assert!(user.get("is_active").is_some());
         assert!(user.get("created_at").is_some());
     }
+    // assert pagination
+    let meta = json.get("meta").unwrap();
+    assert_eq!(meta.get("total").unwrap().as_i64().unwrap(), 1);
+    assert_eq!(meta.get("page").unwrap().as_i64().unwrap(), 1);
+    assert_eq!(meta.get("per_page").unwrap().as_i64().unwrap(), 25);
 }
 
 #[tokio::test]
