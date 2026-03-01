@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use validator::{Validate, ValidationError};
 
 #[derive(Debug, Serialize, Deserialize, Clone, sqlx::FromRow)]
 pub struct User {
@@ -34,10 +35,23 @@ impl From<User> for UserResponse {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Validate, Deserialize)]
 pub struct CreateUser {
+    #[validate(length(min = 3, max = 30))]
     pub username: String,
+    #[validate(email)]
     pub email: String,
+    #[validate(length(min = 8, max = 30))]
     pub password: String,
+    #[validate(custom(function = "validate_role"))]
     pub role: String,
+}
+
+fn validate_role(role: &str) -> Result<(), ValidationError> {
+    let valid_roles = ["admin", "user", "moderator"];
+    if valid_roles.contains(&role) {
+        Ok(())
+    } else {
+        Err(ValidationError::new("invalid_role"))
+    }
 }

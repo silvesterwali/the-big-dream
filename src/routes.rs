@@ -3,12 +3,35 @@ use axum::{
     routing::{get, post},
 };
 use std::sync::Arc;
+use tower::ServiceBuilder;
+use tower_http::trace::{
+    DefaultMakeSpan, DefaultOnRequest, DefaultOnResponse, TraceLayer,
+};
 
 use crate::{AppState, handlers};
 
 /// Creates and configures all application routes
 pub fn create_routes(state: Arc<AppState>) -> Router {
-    Router::new().nest("/api", user_routes()).with_state(state)
+    Router::new()
+        .nest("/api", user_routes())
+        .with_state(state)
+        .layer(
+            ServiceBuilder::new()
+                .layer(
+                    TraceLayer::new_for_http()
+                        .make_span_with(
+                            DefaultMakeSpan::new().level(tracing::Level::INFO),
+                        )
+                        .on_request(
+                            DefaultOnRequest::new().level(tracing::Level::INFO),
+                        )
+                        .on_response(
+                            DefaultOnResponse::new()
+                                .level(tracing::Level::INFO),
+                        ),
+                )
+                .into_inner(),
+        )
 }
 
 /// User-related routes

@@ -3,8 +3,11 @@ use axum::{
     http::StatusCode,
     response::IntoResponse,
 };
+use serde_json::json;
+use validator::Validate;
 
 use crate::utils::response::ApiResponse;
+use crate::utils::validation_error::validation_error_map;
 use crate::{AppState, domain::user::CreateUser};
 use serde::Deserialize;
 use std::sync::Arc;
@@ -18,8 +21,71 @@ pub struct UserQuery {
 
 pub async fn create_user_handler(
     State(state): State<Arc<AppState>>,
-    Json(payload): Json<CreateUser>,
+    payload: Result<Json<CreateUser>, axum::extract::rejection::JsonRejection>,
 ) -> impl IntoResponse {
+    // convert the extractor result to payload or send json error object
+    let payload = match payload {
+        Ok(Json(p)) => p,
+        Err(err) => {
+            // parsing the JSON failed; send in the same `message`/`errors` shape
+            let body = json!({
+                "message": "validation failed",
+                "errors": {
+                    "body": [err.body_text()]
+                }
+            });
+            return (StatusCode::BAD_REQUEST, Json(body)).into_response();
+        }
+    };
+
+    // run derive-generated validation and respond early if it fails
+    if let Err(errors) = payload.validate() {
+        let body = json!({
+            "message": "validation failed",
+            "errors": validation_error_map(&errors),
+        });
+
+        return (StatusCode::BAD_REQUEST, Json(body)).into_response();
+    }
+
+    match state.user_repo.find_by_email(&payload.email).await {
+        Ok(Some(_)) => {
+            return (
+                StatusCode::CONFLICT,
+                Json(ApiResponse::<()>::ok("Email already exists", ())),
+            )
+                .into_response();
+        }
+        Err(e) => {
+            eprintln!("Error checking email: {:?}", e);
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiResponse::<()>::ok("Failed to validate email", ())),
+            )
+                .into_response();
+        }
+        Ok(None) => {}
+    }
+
+    match state.user_repo.find_by_username(&payload.username).await {
+        Ok(Some(_)) => {
+            return (
+                StatusCode::CONFLICT,
+                Json(ApiResponse::<()>::ok("Username already exists", ())),
+            )
+                .into_response();
+        }
+        Err(e) => {
+            eprintln!("Error checking username: {:?}", e);
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiResponse::<()>::ok("Failed to validate username", ())),
+            )
+                .into_response();
+        }
+        Ok(None) => {}
+    }
+
     match state.user_repo.create(payload).await {
         Ok(user) => (
             StatusCode::CREATED,

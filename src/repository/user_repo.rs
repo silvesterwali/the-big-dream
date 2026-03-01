@@ -22,6 +22,14 @@ pub trait UserRepository: Send + Sync {
         &self,
         id: i32,
     ) -> Result<Option<UserResponse>, sqlx::Error>;
+    async fn find_by_email(
+        &self,
+        email: &str,
+    ) -> Result<Option<UserResponse>, sqlx::Error>;
+    async fn find_by_username(
+        &self,
+        username: &str,
+    ) -> Result<Option<UserResponse>, sqlx::Error>;
 }
 
 pub struct SqliteUserRepository {
@@ -101,6 +109,42 @@ impl UserRepository for SqliteUserRepository {
             "#,
         )
         .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(user.map(UserResponse::from))
+    }
+
+    async fn find_by_email(
+        &self,
+        email: &str,
+    ) -> Result<Option<UserResponse>, sqlx::Error> {
+        let user = sqlx::query_as::<_, User>(
+            r#"
+            SELECT id, username, email, password, role, is_active, created_at
+            FROM users
+            WHERE email = ?
+            "#,
+        )
+        .bind(email)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(user.map(UserResponse::from))
+    }
+
+    async fn find_by_username(
+        &self,
+        username: &str,
+    ) -> Result<Option<UserResponse>, sqlx::Error> {
+        let user = sqlx::query_as::<_, User>(
+            r#"
+            SELECT id, username, email, password, role, is_active, created_at
+            FROM users
+            WHERE username = ?
+            "#,
+        )
+        .bind(username)
         .fetch_optional(&self.pool)
         .await?;
 
