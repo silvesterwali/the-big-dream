@@ -14,6 +14,7 @@ use crate::{AppState, handlers};
 pub fn create_routes(state: Arc<AppState>) -> Router {
     Router::new()
         .nest("/api", user_routes())
+        .nest("/api", auth_routes())
         .with_state(state)
         .layer(
             ServiceBuilder::new()
@@ -43,4 +44,11 @@ fn user_routes() -> Router<Arc<AppState>> {
             "/users/{id}",
             get(handlers::user_handler::get_user_by_id_handler),
         )
+}
+
+fn auth_routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/login", post(handlers::auth_handlers::login_handler))
+        .route("/logout", post(handlers::auth_handlers::logout_handler))
+        .route("/me", get(handlers::auth_handlers::me))
 }

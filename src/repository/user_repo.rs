@@ -30,6 +30,11 @@ pub trait UserRepository: Send + Sync {
         &self,
         username: &str,
     ) -> Result<Option<UserResponse>, sqlx::Error>;
+
+    async fn find_user_credential(
+        &self,
+        email: &str,
+    ) -> Result<Option<User>, sqlx::Error>;
 }
 
 pub struct SqliteUserRepository {
@@ -149,5 +154,23 @@ impl UserRepository for SqliteUserRepository {
         .await?;
 
         Ok(user.map(UserResponse::from))
+    }
+
+    async fn find_user_credential(
+        &self,
+        email: &str,
+    ) -> Result<Option<User>, sqlx::Error> {
+        let user = sqlx::query_as::<_, User>(
+            r#"
+            SELECT id, username, email, password, role, is_active, created_at
+            FROM users
+            WHERE email = ?
+            "#,
+        )
+        .bind(email)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(user)
     }
 }
