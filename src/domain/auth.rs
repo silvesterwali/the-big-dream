@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use crate::{
     domain::user::UserResponse as User, repository::user_repo::UserRepository,
+    utils::password::password_verification,
 };
+
 use axum_login::{AuthUser, AuthnBackend};
 
 impl AuthUser for User {
@@ -23,10 +25,13 @@ pub struct Backend {
 }
 
 use serde::Deserialize;
+use validator::Validate;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Validate, Debug)]
 pub struct Credentials {
-    pub username: String,
+    #[validate(email)]
+    pub email: String,
+    #[validate(length(min = 8, max = 30))]
     pub password: String,
 }
 
@@ -41,10 +46,10 @@ impl AuthnBackend for Backend {
     ) -> Result<Option<Self::User>, Self::Error> {
         if let Ok(Some(user)) = self
             .user_repo
-            .find_user_credential(&credentials.username)
+            .find_user_credential(&credentials.email)
             .await
         {
-            if user.password == credentials.password {
+            if password_verification(&credentials.password, &user.password) {
                 return Ok(Some(User {
                     id: user.id,
                     username: user.username,

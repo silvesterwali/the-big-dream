@@ -1,4 +1,4 @@
-use axum::{Form, extract::Json, http::StatusCode, response::IntoResponse};
+use axum::{extract::Json, http::StatusCode, response::IntoResponse};
 
 use crate::{
     domain::auth::{AuthSession, Credentials},
@@ -7,9 +7,20 @@ use crate::{
 
 pub async fn login_handler(
     auth_session: AuthSession,
-    Form(payload): Form<Credentials>,
+    payload: Result<Json<Credentials>, axum::extract::rejection::JsonRejection>,
 ) -> impl IntoResponse {
-    match auth_session.authenticate(payload).await {
+    let credentials = match payload {
+        Ok(Json(creds)) => creds,
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ApiResponse::<()>::ok("Invalid request body", ())),
+            )
+                .into_response();
+        }
+    };
+
+    match auth_session.authenticate(credentials).await {
         Ok(Some(user)) => (
             StatusCode::OK,
             Json(ApiResponse::ok("Login successful", Some(user))),

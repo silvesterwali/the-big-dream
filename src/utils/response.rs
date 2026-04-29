@@ -30,7 +30,7 @@ impl<T> ApiResponse<T> {
     ) -> Self {
         ApiResponse {
             message: message.into(),
-            data: data,
+            data,
             meta: Some(meta),
         }
     }

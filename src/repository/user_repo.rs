@@ -164,9 +164,10 @@ impl UserRepository for SqliteUserRepository {
             r#"
             SELECT id, username, email, password, role, is_active, created_at
             FROM users
-            WHERE email = ?
+            WHERE email = ? OR username = ?
             "#,
         )
+        .bind(email)
         .bind(email)
         .fetch_optional(&self.pool)
         .await?;
